@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cosmic Reach font renderer</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0 auto;
+    max-width: 960px;
+    padding: 24px 16px;
+    background: #1c1f26;
+    color: #e6e6e6;
+    font: 14px system-ui, sans-serif;
+  }
+  main { display: grid; grid-template-columns: 260px 1fr; gap: 16px; }
+  section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  button, textarea, input {
+    background: #111318;
+    color: inherit;
+    border: 1px solid #4a4f5c;
+    border-radius: 4px;
+    font: inherit;
+  }
+  button { padding: 6px 12px; cursor: pointer; }
+  button:hover { border-color: #8a93a8; }
+  button:disabled { opacity: 0.55; cursor: default; }
+  textarea { width: 100%; height: 140px; padding: 8px; resize: vertical; }
+  ul { list-style: none; margin: 0; padding: 0; }
+  li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #353a45; }
+  li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  li small { display: block; color: #9aa1b2; }
+  .row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+  #scale { width: 60px; padding: 4px; }
+  #save { margin-left: auto; }
+  #view {
+    min-height: 120px;
+    overflow: auto;
+    padding: 12px;
+    border: 1px solid #4a4f5c;
+    border-radius: 4px;
+    background: repeating-conic-gradient(#2a2e37 0 25%, #323743 0 50%) 0 0 / 16px 16px;
+  }
+  canvas { display: block; image-rendering: pixelated; }
+  #status { color: #ff9c8f; }
+
+  #missing-list a, #blank-blue-list a {
+    display: inline-block;
+    border-radius: 3px;
+    padding: 0 4px;
+    margin: 1px;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  #missing-list a {
+    background: #3a2a2a;
+    border: 1px solid #ff6b6b;
+    color: #ff9c8f;
+  }
+  #blank-blue-list a {
+    background: #1a2a3a;
+    border: 1px solid #00b3ff;
+    color: #8fd8ff;
+  }
+  #missing-list a:hover, #blank-blue-list a:hover {
+    filter: brightness(1.3);
+  }
+  #blank-blue-list span {
+    background: #1a2a3a;
+    border: 1px solid #00b3ff;
+    color: #8fd8ff;
+  }
+  #missing-status { color: #9aa1b2; font-size:12px; min-height: 1.4em; }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.6);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 100;
+  }
+  .modal-backdrop[hidden] { display: none; }
+  .modal {
+    width: min(560px, 100%);
+    max-height: min(80vh, 640px);
+    background: #1c1f26;
+    border: 1px solid #4a4f5c;
+    border-radius: 8px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+  }
+  .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-bottom: 1px solid #353a45;
+  }
+  .modal-header h2 { margin: 0; font-size: 15px; font-weight: 600; }
+  .icon-btn {
+    padding: 2px 10px;
+    font-size: 18px;
+    line-height: 1;
+    background: transparent;
+    border: 1px solid transparent;
+  }
+  .icon-btn:hover { border-color: #4a4f5c; }
+  .modal-body { flex: 1; min-height: 80px; overflow-y: auto; padding: 8px 12px; }
+  #github-modal-status { color: #ff9c8f; font-size: 13px; margin-bottom: 6px; }
+  #github-modal-status:empty { display: none; }
+  #github-font-list li { border-bottom: 1px solid #353a45; }
+  #github-font-list li:last-child { border-bottom: none; }
+  .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    padding: 10px 12px;
+    border-top: 1px solid #353a45;
+  }
+  .modal-message { color: #9aa1b2; padding: 6px 0; }
+
+  @media (max-width: 640px) {
+    main { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <button id="load">Load fonts</button>
+    <button id="browse-github">Browse all Cosmic Reach font textures</button>
+    <input id="files" type="file" accept="image/png" multiple hidden>
+    <ul id="loaded"></ul>
+    <div id="status"></div>
+  </section>
+
+  <section>
+    <textarea id="text" aria-label="Text">Hello, World!</textarea>
+    <div class="row">
+      <label>Scale <input id="scale" type="number" min="1" max="16" value="4"></label>
+      <label>Color <input id="color" type="color" value="#ffffff"></label>
+      <button id="save">Save PNG</button>
+    </div>
+    <div id="view"><canvas id="out" width="1" height="1"></canvas></div>
+    <div id="info"></div>
+
+    <div id="missing-section" style="display:none">
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+        <span style="color:#9aa1b2; font-size:13px;">Missing Unicode characters:</span>
+        <button id="load-missing-fonts" style="padding:3px 8px; font-size:12px;">Auto-load missing fonts</button>
+      </div>
+      <div id="missing-list"></div>
+      <div id="missing-status"></div>
+    </div>
+
+    <div id="blank-blue-section" style="display:none">
+      <div style="margin-bottom:6px; color:#9aa1b2; font-size:13px;">
+        Characters using the blank blue glyph:
+      </div>
+      <div id="blank-blue-list"></div>
+    </div>
+  </section>
+</main>
+
+<div id="github-modal" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="github-modal-title">
+    <div class="modal-header">
+      <h2 id="github-modal-title">Cosmic Reach font textures</h2>
+      <button id="github-modal-close" class="icon-btn" aria-label="Close">×</button>
+    </div>
+    <div class="modal-body">
+      <div id="github-modal-status"></div>
+      <ul id="github-font-list"></ul>
+    </div>
+    <div class="modal-footer">
+      <button id="github-load-all" disabled>Load all</button>
+      <button id="github-modal-close-2">Close</button>
+    </div>
+  </div>
+</div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const out = $("out"), outCtx = out.getContext("2d");
+const work = document.createElement("canvas");
+const workCtx = work.getContext("2d");
+const fonts = new Map();
+let image = null, width = 0, height = 0;
+
+let missingChars = [];
+let blankBlueChars = [];
+
+const GITHUB_OWNER = "FinalForEach";
+const GITHUB_REPO = "Cosmic-Reach-Localization";
+const FONT_DIR = "assets/base/font";
+const GITHUB_API_URL = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${FONT_DIR}`;
+const GITHUB_RAW_BASE = `https://raw.githubusercontent.com/${GITHUB_OWNER}/${GITHUB_REPO}/master/${FONT_DIR}/`;
+
+const TEMPLATE_COLORS = [
+  [0x00, 0x0F, 0xFF],
+  [0x00, 0xB3, 0xFF],
+  [0x53, 0xCC, 0xFF]
+];
+const TEMPLATE_TOLERANCE = 12;
+
+let templatePx = null;
+let templatePromise = null;
+
+function measureCells(px, left, size) {
+  for (let c = 0; c < 256; c++) {
+    const cx = (c & 15) << 4, cy = (c >> 4) << 4;
+    let min = 16, max = -1;
+    for (let y = 0; y < 16; y++) {
+      let a = ((cy + y) * 256 + cx) * 4 + 3;
+      for (let x = 0; x < 16; x++, a += 4) {
+        if (px[a] !== 0) {
+          if (x < min) min = x;
+          if (x > max) max = x;
+        }
+      }
+    }
+    if (max < 0) { min = 0; max = 15; }
+    left[c] = min;
+    size[c] = max - min + 1;
+  }
+}
+
+function isTemplateBlueExact(r, g, b) {
+  for (const [tr, tg, tb] of TEMPLATE_COLORS) {
+    if (Math.abs(r - tr) <= TEMPLATE_TOLERANCE &&
+        Math.abs(g - tg) <= TEMPLATE_TOLERANCE &&
+        Math.abs(b - tb) <= TEMPLATE_TOLERANCE) return true;
+  }
+  return false;
+}
+
+function unicodeUrl(cp) {
+  const hex = cp.toString(16).toUpperCase().padStart(4, "0");
+  return "https://www.compart.com/en/unicode/U+" + hex;
+}
+
+function isTemplateBlueFamily(r, g, b) {
+  return b >= 0xD0 && r <= 0x60 && g <= 0xE0;
+}
+
+function measureBlankBlue(font) {
+  const px = font.px;
+  const blank = new Uint8Array(256);
+
+  for (let c = 0; c < 256; c++) {
+    const cx = (c & 15) << 4, cy = (c >> 4) << 4;
+    let opaque = 0, exact = 0, blueish = 0, templateMatch = 0;
+
+    for (let y = 0; y < 16; y++) {
+      for (let x = 0; x < 16; x++) {
+        const i = ((cy + y) * 256 + (cx + x)) * 4;
+        const a = px[i + 3];
+        if (a === 0) continue;
+
+        opaque++;
+        const r = px[i], g = px[i + 1], b = px[i + 2];
+
+        if (isTemplateBlueExact(r, g, b)) exact++;
+        if (isTemplateBlueFamily(r, g, b)) blueish++;
+
+        if (templatePx) {
+          const ti = ((cy + y) * 256 + (cx + x)) * 4;
+          if (Math.abs(r - templatePx[ti]) <= TEMPLATE_TOLERANCE &&
+              Math.abs(g - templatePx[ti + 1]) <= TEMPLATE_TOLERANCE &&
+              Math.abs(b - templatePx[ti + 2]) <= TEMPLATE_TOLERANCE &&
+              Math.abs(a - templatePx[ti + 3]) <= TEMPLATE_TOLERANCE) templateMatch++;
+        }
+      }
+    }
+
+    if (opaque === 0) { blank[c] = 0; continue; }
+
+    let isBlank = false;
+    if (templatePx) isBlank = templateMatch / opaque >= 0.55;
+    if (!isBlank) isBlank = exact / opaque >= 0.2 && blueish / opaque >= 0.85;
+    blank[c] = isBlank ? 1 : 0;
+  }
+
+  font.blankBlue = blank;
+}
+
+async function loadFontFromBitmap(bmp, fileName) {
+  if (bmp.width !== 256 || bmp.height !== 256) {
+    bmp.close();
+    throw new Error(fileName + " is not 256 x 256.");
+  }
+
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  ctx.drawImage(bmp, 0, 0);
+  bmp.close();
+
+  const match = /font-([0-9a-f]+)/i.exec(fileName);
+  const start = match ? parseInt(match[1], 16) : 0;
+
+  const font = {
+    name: fileName,
+    px: ctx.getImageData(0, 0, 256, 256).data,
+    left: new Uint8Array(256),
+    size: new Uint8Array(256),
+    blankBlue: new Uint8Array(256)
+  };
+
+  measureCells(font.px, font.left, font.size);
+  measureBlankBlue(font);
+  fonts.set(start >> 8, font);
+}
+
+async function loadFontFile(file) {
+  const bmp = await createImageBitmap(file, {
+    premultiplyAlpha: "none",
+    colorSpaceConversion: "none"
+  });
+  await loadFontFromBitmap(bmp, file.name);
+}
+
+async function loadFontFromUrl(url, fileName) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} for ${fileName}`);
+  const blob = await resp.blob();
+  const bmp = await createImageBitmap(blob, {
+    premultiplyAlpha: "none",
+    colorSpaceConversion: "none"
+  });
+  await loadFontFromBitmap(bmp, fileName);
+}
+
+async function loadTemplate() {
+  if (templatePromise) return templatePromise;
+
+  templatePromise = (async () => {
+    try {
+      const resp = await fetch(GITHUB_RAW_BASE + "template.png");
+      if (!resp.ok) throw new Error(`HTTP ${resp.status} for template.png`);
+      const blob = await resp.blob();
+      const bmp = await createImageBitmap(blob, {
+        premultiplyAlpha: "none",
+        colorSpaceConversion: "none"
+      });
+
+      if (bmp.width !== 256 || bmp.height !== 256) {
+        bmp.close();
+        throw new Error("template.png is not 256 x 256.");
+      }
+
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 256;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(bmp, 0, 0);
+      bmp.close();
+
+      templatePx = ctx.getImageData(0, 0, 256, 256).data;
+
+      for (const font of fonts.values()) measureBlankBlue(font);
+      render();
+    } catch (err) {
+      console.warn("Could not load template.png; using palette fallback.", err);
+    }
+  })();
+
+  return templatePromise;
+}
+
+function blit(font, cell, dx, dy, r, g, b) {
+  const src = font.px, dst = image.data;
+  const w = font.size[cell];
+  const sx = ((cell & 15) << 4) + font.left[cell], sy = (cell >> 4) << 4;
+
+  for (let y = 0; y < 16; y++) {
+    let s = ((sy + y) * 256 + sx) * 4;
+    let d = ((dy + y) * width + dx) * 4;
+    for (let x = 0; x < w; x++, s += 4, d += 4) {
+      if (src[s + 3] === 0) continue;
+      dst[d] = src[s] * r / 255;
+      dst[d + 1] = src[s + 1] * g / 255;
+      dst[d + 2] = src[s + 2] * b / 255;
+      dst[d + 3] = src[s + 3];
+    }
+  }
+}
+
+function layout(text, draw, r, g, b) {
+  let x = 0, y = 0, maxX = 1;
+
+  missingChars = [];
+  blankBlueChars = [];
+
+  const missingSet = new Set();
+  const blankBlueSet = new Set();
+
+  for (let i = 0; i < text.length; i++) {
+    let cp = text.codePointAt(i);
+    if (cp > 0xFFFF) i++;
+    if (cp === 13) continue;
+    if (cp === 10) { x = 0; y += 16; continue; }
+
+    let font = fonts.get(cp >> 8);
+
+    if (cp === 32) {
+      x += font ? font.size[32] >> 2 : 4;
+      if (x > maxX) maxX = x;
+      continue;
+    }
+
+    let cell = cp & 255;
+
+    if (!font) {
+      if (!missingSet.has(cp)) {
+        missingSet.add(cp);
+        missingChars.push({ cp, char: String.fromCodePoint(cp) });
+      }
+
+      font = fonts.get(0);
+      cell = 7;
+
+      if (!font) {
+        x += 18;
+        if (x > maxX) maxX = x;
+        continue;
+      }
+    }
+
+    const w = font.size[cell];
+
+    if (draw) {
+      blit(font, cell, x, y, r, g, b);
+
+      if (font.blankBlue && font.blankBlue[cell]) {
+        if (!blankBlueSet.has(cp)) {
+          blankBlueSet.add(cp);
+          blankBlueChars.push({ cp, char: String.fromCodePoint(cp) });
+        }
+      }
+    }
+
+    if (x + w > maxX) maxX = x + w;
+    x += w + 2;
+  }
+
+  if (!draw) {
+    width = maxX;
+    height = y + 16;
+  }
+}
+
+// Computes the set of code points in `text` that have no loaded font block.
+// Used when no fonts are loaded at all (layout() would otherwise early-exit
+// without populating missingChars).
+function computeMissingFromText(text) {
+  const result = [];
+  const seen = new Set();
+  for (let i = 0; i < text.length; i++) {
+    let cp = text.codePointAt(i);
+    if (cp > 0xFFFF) i++;
+    if (cp === 13 || cp === 10 || cp === 32) continue;
+    if (!seen.has(cp)) {
+      seen.add(cp);
+      result.push({ cp, char: String.fromCodePoint(cp) });
+    }
+  }
+  return result;
+}
+
+function updateMissingDisplay() {
+  const section = $("missing-section");
+  const listEl = $("missing-list");
+  const btn = $("load-missing-fonts");
+
+  listEl.textContent = "";
+
+  if (missingChars.length === 0) {
+    section.style.display = "none";
+    btn.disabled = true;
+    return;
+  }
+
+  section.style.display = "block";
+  btn.disabled = false;
+  btn.textContent = `Auto-load missing fonts (${missingChars.length})`;
+
+  [...missingChars].sort((a, b) => a.cp - b.cp).forEach(({ cp, char }) => {
+    const hex = cp.toString(16).toUpperCase().padStart(4, "0");
+    const a = document.createElement("a");
+    a.href = unicodeUrl(cp);
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = `${char} (U+${hex})`;
+    a.title = `Open U+${hex} in the Unicode viewer`;
+    listEl.append(a, " ");
+  });
+}
+
+function updateBlankBlueDisplay() {
+  const section = $("blank-blue-section");
+  const listEl = $("blank-blue-list");
+
+  listEl.textContent = "";
+
+  if (blankBlueChars.length === 0) {
+    section.style.display = "none";
+    return;
+  }
+
+  section.style.display = "block";
+
+  [...blankBlueChars].sort((a, b) => a.cp - b.cp).forEach(({ cp, char }) => {
+    const hex = cp.toString(16).toUpperCase().padStart(4, "0");
+    const a = document.createElement("a");
+    a.href = unicodeUrl(cp);
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = `${char} (U+${hex}) — blank blue glyph`;
+    a.title = `Open U+${hex} in the Unicode viewer`;
+    listEl.append(a, " ");
+  });
+}
+
+function render() {
+  const text = $("text").value;
+
+  if (fonts.size === 0) {
+    out.width = out.height = 1;
+    $("info").textContent = text ? "No fonts loaded." : "";
+    missingChars = computeMissingFromText(text);
+    blankBlueChars = [];
+    updateMissingDisplay();
+    updateBlankBlueDisplay();
+    return;
+  }
+
+  const scale = Math.min(16, Math.max(1, $("scale").value | 0));
+  const rgb = parseInt($("color").value.slice(1), 16);
+
+  layout(text, false);
+
+  if (width * scale > 16384 || height * scale > 16384) {
+    $("info").textContent = "Image too large. Decrease the scale or the text.";
+    return;
+  }
+
+  if (!image || image.width !== width || image.height !== height) {
+    image = new ImageData(width, height);
+  } else {
+    image.data.fill(0);
+  }
+
+  layout(text, true, rgb >> 16, (rgb >> 8) & 255, rgb & 255);
+
+  work.width = width;
+  work.height = height;
+  workCtx.putImageData(image, 0, 0);
+
+  out.width = width * scale;
+  out.height = height * scale;
+  outCtx.imageSmoothingEnabled = false;
+  outCtx.drawImage(work, 0, 0, out.width, out.height);
+
+  const parts = [];
+  if (missingChars.length) parts.push(`No font: ${missingChars.length}`);
+  if (blankBlueChars.length) parts.push(`Blank blue glyphs: ${blankBlueChars.length}`);
+  $("info").textContent = parts.join(" · ");
+
+  updateMissingDisplay();
+  updateBlankBlueDisplay();
+}
+
+// Returns true if a font with this exact file name is currently loaded.
+// Derived from the fonts Map so it stays in sync after an unload.
+function isFontLoaded(fileName) {
+  for (const font of fonts.values()) {
+    if (font.name === fileName) return true;
+  }
+  return false;
+}
+
+function listFonts() {
+  const list = $("loaded");
+  list.textContent = "";
+
+  for (const [block, font] of fonts) {
+    const hex = block.toString(16).toUpperCase().padStart(2, "0");
+    const item = document.createElement("li");
+    const label = document.createElement("div");
+    const range = document.createElement("small");
+    const button = document.createElement("button");
+
+    range.textContent = "U+" + hex + "00 - U+" + hex + "FF";
+    label.append(font.name, range);
+
+    button.textContent = "Unload";
+    button.onclick = () => {
+      fonts.delete(block);
+      listFonts();
+      render();
+      // If the GitHub modal is open, refresh its button states too.
+      if (!githubModal.hidden && githubFiles) renderGithubList(githubFiles);
+    };
+
+    item.append(label, button);
+    list.append(item);
+  }
+}
+
+const githubModal = $("github-modal");
+const modalStatus = $("github-modal-status");
+const githubList = $("github-font-list");
+const githubLoadAllBtn = $("github-load-all");
+
+let githubFiles = null;
+let fileButtons = [];
+
+function openGithubModal() {
+  githubModal.hidden = false;
+  modalStatus.textContent = "";
+  if (githubFiles) renderGithubList(githubFiles);
+  else fetchGitHubFonts();
+}
+
+function closeGithubModal() {
+  githubModal.hidden = true;
+}
+
+function setGithubMessage(text, color) {
+  githubList.textContent = "";
+  const li = document.createElement("li");
+  li.className = "modal-message";
+  li.textContent = text;
+  if (color) li.style.color = color;
+  githubList.append(li);
+}
+
+async function ensureGithubFontFiles() {
+  if (githubFiles) return githubFiles;
+
+  const resp = await fetch(GITHUB_API_URL, {
+    headers: { Accept: "application/vnd.github.v3+json" }
+  });
+
+  if (!resp.ok) {
+    throw new Error(`GitHub API returned ${resp.status}. Try again later, or check your network connection.`);
+  }
+
+  const items = await resp.json();
+  if (!Array.isArray(items)) {
+    throw new Error("Unexpected response format from GitHub API.");
+  }
+
+  const files = items
+    .filter(item => item.type === "file" && /\.png$/i.test(item.name) && /font-[0-9a-f]+/i.test(item.name))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  if (files.length === 0) {
+    throw new Error("No font PNG files found in the repository directory.");
+  }
+
+  githubFiles = files;
+  return files;
+}
+
+async function fetchGitHubFonts() {
+  modalStatus.textContent = "";
+  setGithubMessage("Fetching font list from GitHub…");
+
+  try {
+    const files = await ensureGithubFontFiles();
+    renderGithubList(files);
+  } catch (err) {
+    setGithubMessage("Could not fetch font list from GitHub: " + err.message, "#ff9c8f");
+  }
+}
+
+function renderGithubList(files) {
+  githubList.textContent = "";
+  fileButtons = [];
+
+  for (const file of files) {
+    const li = document.createElement("li");
+
+    const label = document.createElement("div");
+    const nameSpan = document.createElement("span");
+    nameSpan.textContent = file.name;
+    const sizeSpan = document.createElement("small");
+    sizeSpan.textContent = `${(file.size / 1024).toFixed(1)} KB`;
+    label.append(nameSpan, sizeSpan);
+
+    const btn = document.createElement("button");
+
+    if (isFontLoaded(file.name)) {
+      btn.textContent = "Loaded ✓";
+      btn.disabled = true;
+    } else {
+      btn.textContent = "Load";
+      btn.addEventListener("click", () => loadGithubFile(file, btn));
+    }
+
+    li.append(label, btn);
+    githubList.append(li);
+    fileButtons.push({ file, btn });
+  }
+
+  updateGithubLoadAllBtn();
+}
+
+async function loadGithubFontFile(file) {
+  if (isFontLoaded(file.name)) return;
+  await loadFontFromUrl(GITHUB_RAW_BASE + encodeURIComponent(file.name), file.name);
+}
+
+async function loadGithubFile(file, btn) {
+  if (btn.disabled) return false;
+
+  btn.disabled = true;
+  btn.textContent = "Loading…";
+  modalStatus.textContent = "";
+
+  try {
+    await loadGithubFontFile(file);
+    listFonts();
+    render();
+    btn.textContent = "Loaded ✓";
+    updateGithubLoadAllBtn();
+    return true;
+  } catch (err) {
+    btn.disabled = false;
+    btn.textContent = "Load";
+    modalStatus.textContent = `Failed to load ${file.name}: ${err.message}`;
+    return false;
+  }
+}
+
+function updateGithubLoadAllBtn() {
+  const pending = fileButtons.filter(b => !b.btn.disabled).length;
+  githubLoadAllBtn.disabled = pending === 0;
+  githubLoadAllBtn.textContent = pending === 0 ? "All loaded ✓" : `Load all (${pending})`;
+}
+
+async function loadAllGithubFonts() {
+  const pending = fileButtons.filter(b => !b.btn.disabled);
+  if (pending.length === 0) return;
+
+  githubLoadAllBtn.disabled = true;
+  let loaded = 0, failed = 0;
+
+  for (const entry of pending) {
+    if (await loadGithubFile(entry.file, entry.btn)) loaded++;
+    else failed++;
+  }
+
+  githubLoadAllBtn.textContent = failed
+    ? `Loaded ${loaded}, failed ${failed}`
+    : "All loaded ✓";
+  githubLoadAllBtn.disabled = true;
+
+  if (failed) {
+    modalStatus.textContent = `${failed} font(s) failed to load. See the console for details.`;
+  }
+}
+
+async function loadMissingFonts() {
+  const btn = $("load-missing-fonts");
+  const status = $("missing-status");
+
+  if (missingChars.length === 0) {
+    status.textContent = "No missing characters.";
+    return;
+  }
+
+  btn.disabled = true;
+  status.textContent = "Fetching font list…";
+
+  try {
+    const files = await ensureGithubFontFiles();
+
+    const blockMap = new Map();
+    for (const file of files) {
+      const match = /font-([0-9a-f]+)/i.exec(file.name);
+      if (!match) continue;
+      const block = parseInt(match[1], 16) >> 8;
+      if (!blockMap.has(block)) blockMap.set(block, file);
+    }
+
+    const missingBlocks = [...new Set(missingChars.map(m => m.cp >> 8))];
+    let loaded = 0, failed = 0, unavailable = 0;
+
+    for (let i = 0; i < missingBlocks.length; i++) {
+      const block = missingBlocks[i];
+      if (fonts.has(block)) continue;
+
+      const file = blockMap.get(block);
+      if (!file) { unavailable++; continue; }
+
+      status.textContent = `Loading ${file.name} (${i + 1}/${missingBlocks.length})…`;
+
+      try {
+        await loadGithubFontFile(file);
+        loaded++;
+      } catch (err) {
+        failed++;
+        console.warn(`Failed to load ${file.name}`, err);
+      }
+    }
+
+    listFonts();
+    render();
+    if (!githubModal.hidden && githubFiles) renderGithubList(githubFiles);
+
+    if (loaded || failed || unavailable) {
+      const parts = [];
+      if (loaded) parts.push(`loaded ${loaded}`);
+      if (failed) parts.push(`${failed} failed`);
+      if (unavailable) parts.push(`${unavailable} unavailable`);
+      status.textContent = "Missing fonts: " + parts.join(", ") + ".";
+    } else {
+      status.textContent = "Nothing to load.";
+    }
+  } catch (err) {
+    status.textContent = "Could not load missing fonts: " + err.message;
+  } finally {
+    btn.disabled = missingChars.length === 0;
+  }
+}
+
+let basicAutoLoadStarted = false;
+
+async function autoLoadBasicFont() {
+  if (basicAutoLoadStarted || fonts.has(0)) return;
+  basicAutoLoadStarted = true;
+
+  try {
+    await loadGithubFontFile({ name: "cosmic-reach-font-0000-basic.png" });
+    listFonts();
+    render();
+  } catch (err) {
+    basicAutoLoadStarted = false;
+    $("status").textContent = "Auto-load basic font failed: " + err.message;
+  }
+}
+
+$("browse-github").addEventListener("click", openGithubModal);
+$("github-modal-close").addEventListener("click", closeGithubModal);
+$("github-modal-close-2").addEventListener("click", closeGithubModal);
+$("github-load-all").addEventListener("click", loadAllGithubFonts);
+$("load-missing-fonts").addEventListener("click", loadMissingFonts);
+
+githubModal.addEventListener("click", e => {
+  if (e.target === githubModal) closeGithubModal();
+});
+
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && !githubModal.hidden) closeGithubModal();
+});
+
+$("load").addEventListener("click", () => $("files").click());
+
+$("files").addEventListener("change", async e => {
+  let error = "";
+  for (const file of e.target.files) {
+    try { await loadFontFile(file); }
+    catch (err) { error += err.message + " "; }
+  }
+  e.target.value = "";
+  $("status").textContent = error;
+  listFonts();
+  render();
+});
+
+$("text").addEventListener("input", render);
+$("scale").addEventListener("input", render);
+$("color").addEventListener("input", render);
+
+$("save").addEventListener("click", () => {
+  if (fonts.size === 0) return;
+  out.toBlob(blob => {
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "text.png";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+});
+
+loadTemplate();
+autoLoadBasicFont();
+</script>
+</body>
+</html>

@@ -6,6 +6,7 @@
 <title>Tools</title>
 <style>
   :root {
+    color-scheme: dark;
     --bg: #0f1115;
     --panel: #171a21;
     --panel-hover: #1f2430;
@@ -120,19 +121,19 @@
   <header>
     <h1>Tools</h1>
     <p class="sub">Pick a tool to open.</p>
-    <input id="search" type="search" placeholder="Filter tools…" aria-label="Filter tools" hidden>
+    <input id="search" type="search" placeholder="Filter tools..." aria-label="Filter tools" hidden>
   </header>
 
   <div id="grid" class="grid"></div>
-  <p id="status" class="status" role="status" aria-live="polite">Loading…</p>
+  <p id="status" class="status" role="status" aria-live="polite">Loading...</p>
 </main>
 
 <script>
   /* ====================================================================
      Sources, tried in order (first one that yields results wins):
-       1. tools/tools.json           — optional manifest with descriptions
-       2. GitHub Contents API        — auto-detected on *.github.io
-       3. Hardcoded TOOLS array      — last-resort fallback
+       1. tools/tools.json           - optional manifest with descriptions
+       2. GitHub Contents API        - auto-detected on *.github.io
+       3. Hardcoded TOOLS array      - last-resort fallback
      ==================================================================== */
 
   const MANIFEST = 'tools/tools.json';
@@ -140,7 +141,7 @@
   /* Optional hand-written list. Supports the same shapes as the manifest:
        'converter'
        'single-file.html'
-       { slug: 'converter', title: 'Converter', description: '…' }
+       { slug: 'converter', title: 'Converter', description: '...' }
        { slug: 'thing', path: 'tools/thing/index.html' }
   */
   const TOOLS = [
@@ -153,6 +154,7 @@
 
   let allTools = [];
   let query = '';
+  let listFailed = false;   // a source answered with an error, not just "not found"
 
   /* ----------------------------- helpers ----------------------------- */
 
@@ -242,7 +244,8 @@
       const res = await fetch(MANIFEST, { cache: 'no-store' });
       if (!res.ok) return null;
       const data = await res.json();
-      return Array.isArray(data) ? normalize(data) : null;
+      const list = Array.isArray(data) ? normalize(data) : null;
+      return list && list.length ? list : null;
     } catch {
       return null;
     }
@@ -261,18 +264,20 @@
     const segs  = location.pathname.split('/').filter(Boolean);
     const first = segs[0];
 
-    const candidates = [
-      // User site: owner.github.io repo, tools/ subfolder
-      { owner, repo: `${owner}.github.io`, path: 'tools' },
-    ];
+    const isProject = first && !/\.html?$/i.test(first) && first.toLowerCase() !== 'tools';
+    const candidates = [];
 
-    if (first && first.toLowerCase() !== 'tools') {
-      // Project site: <first> repo, tools/ subfolder
+    if (isProject) {
+      // Project site: <first> repo, tools/ subfolder, then tools at repo root
       candidates.push({ owner, repo: first, path: 'tools' });
-      // Project site: <first> repo, tools at repo root
       candidates.push({ owner, repo: first, path: '' });
-    } else if (first && first.toLowerCase() === 'tools') {
-      // Project site whose repo is literally named "tools"
+    }
+
+    // User site: owner.github.io repo, tools/ subfolder
+    candidates.push({ owner, repo: `${owner}.github.io`, path: 'tools' });
+
+    // Project site whose repo is literally named "tools"
+    if (first && first.toLowerCase() === 'tools') {
       candidates.push({ owner, repo: 'tools', path: '' });
     }
 
@@ -280,12 +285,16 @@
       const url = `https://api.github.com/repos/${owner}/${repo}/contents/${encodePath(path)}`;
       try {
         const res = await fetch(url, { cache: 'no-store' });
-        if (!res.ok) continue;
+        if (!res.ok) {
+          if (res.status !== 404) listFailed = true;
+          continue;
+        }
         const data = await res.json();
         if (!Array.isArray(data)) continue;
 
         const items = data
           .filter(e => e && typeof e.name === 'string' && !e.name.startsWith('.'))
+          .filter(e => !/^index\.html?$/i.test(e.name))
           .filter(e => e.type === 'dir' || /\.html?$/i.test(e.name))
           .map(e => {
             const prefix = path ? `${encodePath(path)}/` : '';
@@ -295,6 +304,7 @@
 
         if (items.length) return normalize(items);
       } catch {
+        listFailed = true;
         continue;
       }
     }
@@ -308,7 +318,9 @@
     grid.replaceChildren();
 
     if (!tools.length) {
-      status.textContent = query ? 'No tools match your filter.' : 'No tools found.';
+      status.textContent = query ? 'No tools match your filter.'
+        : listFailed ? 'Could not load the tool list. Try again later.'
+        : 'No tools found.';
       status.hidden = false;
       return;
     }
@@ -355,8 +367,6 @@
     query = search.value;
     applyFilter();
   });
-
-  /* ------------------------------ init ------------------------------- */
 
   (async function init() {
     let list = await fromManifest();

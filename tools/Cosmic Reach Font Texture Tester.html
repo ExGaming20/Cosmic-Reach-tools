@@ -3,142 +3,195 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cosmic Reach font renderer</title>
+<title>Cosmic Reach Font Texture Tester</title>
 <style>
-  * { box-sizing: border-box; }
-  body {
-    margin: 0 auto;
-    max-width: 960px;
-    padding: 24px 16px;
-    background: #1c1f26;
-    color: #e6e6e6;
-    font: 14px system-ui, sans-serif;
-  }
-  main { display: grid; grid-template-columns: 260px 1fr; gap: 16px; }
-  section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-  button, textarea, input {
-    background: #111318;
-    color: inherit;
-    border: 1px solid #4a4f5c;
-    border-radius: 4px;
-    font: inherit;
-  }
-  button { padding: 6px 12px; cursor: pointer; }
-  button:hover { border-color: #8a93a8; }
-  button:disabled { opacity: 0.55; cursor: default; }
-  textarea { width: 100%; height: 140px; padding: 8px; resize: vertical; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #353a45; }
-  li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-  li small { display: block; color: #9aa1b2; }
-  .row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
-  #scale { width: 60px; padding: 4px; }
-  #save { margin-left: auto; }
-  #view {
-    min-height: 120px;
-    overflow: auto;
-    padding: 12px;
-    border: 1px solid #4a4f5c;
-    border-radius: 4px;
-    background: repeating-conic-gradient(#2a2e37 0 25%, #323743 0 50%) 0 0 / 16px 16px;
-  }
-  canvas { display: block; image-rendering: pixelated; }
-  #status { color: #ff9c8f; }
+:root {
+  color-scheme: dark;
+  --bg: #0f1115;
+  --panel: #171a21;
+  --panel-hover: #1f2430;
+  --border: #2a2f3a;
+  --text: #e6e8ee;
+  --muted: #8b93a7;
+  --accent: #4f8cff;
+  --on: #0b1020;
+  --danger: #ff9c8f;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 15px;
+  line-height: 1.5;
+  display: flex;
+  justify-content: center;
+  padding: 48px 20px;
+}
+main { width: 100%; max-width: 1000px; }
+.back {
+  display: inline-block;
+  margin-bottom: 20px;
+  padding: 8px 14px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 0.9rem;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+.back:hover, .back:focus-visible {
+  background: var(--panel-hover);
+  border-color: var(--accent);
+  color: var(--text);
+}
+header { margin-bottom: 28px; }
+h1 { margin: 0 0 6px; font-size: 1.9rem; letter-spacing: -0.02em; }
+.sub { margin: 0; color: var(--muted); font-size: 0.95rem; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .back, button, #drop { transition: none; }
+}
 
-  #missing-list a, #blank-blue-list a {
-    display: inline-block;
-    border-radius: 3px;
-    padding: 0 4px;
-    margin: 1px;
-    text-decoration: none;
-    cursor: pointer;
-  }
-  #missing-list a {
-    background: #3a2a2a;
-    border: 1px solid #ff6b6b;
-    color: #ff9c8f;
-  }
-  #blank-blue-list a {
-    background: #1a2a3a;
-    border: 1px solid #00b3ff;
-    color: #8fd8ff;
-  }
-  #missing-list a:hover, #blank-blue-list a:hover {
-    filter: brightness(1.3);
-  }
-  #blank-blue-list span {
-    background: #1a2a3a;
-    border: 1px solid #00b3ff;
-    color: #8fd8ff;
-  }
-  #missing-status { color: #9aa1b2; font-size:12px; min-height: 1.4em; }
+.layout { display: grid; grid-template-columns: 260px 1fr; gap: 14px; align-items: start; }
+section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 16px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+button, textarea, input {
+  background: var(--bg);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font: inherit;
+}
+button { padding: 7px 14px; background: var(--panel-hover); cursor: pointer; transition: border-color 0.15s, filter 0.15s; }
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: default; }
+textarea:focus, input:focus { border-color: var(--accent); outline: none; }
+textarea:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+textarea { width: 100%; height: 140px; padding: 10px; resize: vertical; }
+ul { list-style: none; margin: 0; padding: 0; }
+#loaded { max-height: 60vh; overflow-y: auto; }
+li { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+li div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+li small { display: block; color: var(--muted); }
+.row { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; }
+.row label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+#scale { width: 64px; padding: 4px 6px; }
+#color { width: 44px; height: 30px; padding: 2px; cursor: pointer; }
+#save {
+  margin-left: auto;
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on);
+  font-weight: 600;
+}
+#save:hover:not(:disabled) { filter: brightness(1.1); border-color: var(--accent); }
+#view {
+  min-height: 120px;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: repeating-conic-gradient(#1a1e26 0 25%, #232834 0 50%) 0 0 / 16px 16px;
+}
+canvas { display: block; image-rendering: pixelated; }
+#status { color: var(--danger); }
+#info { color: var(--muted); font-size: 13px; }
 
-  .modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.6);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-    z-index: 100;
-  }
-  .modal-backdrop[hidden] { display: none; }
-  .modal {
-    width: min(560px, 100%);
-    max-height: min(80vh, 640px);
-    background: #1c1f26;
-    border: 1px solid #4a4f5c;
-    border-radius: 8px;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-  }
-  .modal-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-    padding: 10px 12px;
-    border-bottom: 1px solid #353a45;
-  }
-  .modal-header h2 { margin: 0; font-size: 15px; font-weight: 600; }
-  .icon-btn {
-    padding: 2px 10px;
-    font-size: 18px;
-    line-height: 1;
-    background: transparent;
-    border: 1px solid transparent;
-  }
-  .icon-btn:hover { border-color: #4a4f5c; }
-  .modal-body { flex: 1; min-height: 80px; overflow-y: auto; padding: 8px 12px; }
-  #github-modal-status { color: #ff9c8f; font-size: 13px; margin-bottom: 6px; }
-  #github-modal-status:empty { display: none; }
-  #github-font-list li { border-bottom: 1px solid #353a45; }
-  #github-font-list li:last-child { border-bottom: none; }
-  .modal-footer {
-    display: flex;
-    justify-content: flex-end;
-    gap: 8px;
-    padding: 10px 12px;
-    border-top: 1px solid #353a45;
-  }
-  .modal-message { color: #9aa1b2; padding: 6px 0; }
+.list-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; flex-wrap: wrap; }
+.label { color: var(--muted); font-size: 13px; }
+.small-btn { padding: 3px 8px; font-size: 12px; }
 
-  @media (max-width: 640px) {
-    main { grid-template-columns: 1fr; }
-  }
+#missing-list a, #blank-blue-list a {
+  display: inline-block;
+  border-radius: 6px;
+  padding: 0 6px;
+  margin: 1px;
+  text-decoration: none;
+  cursor: pointer;
+}
+#missing-list a { background: #3a2a2a; border: 1px solid #ff6b6b; color: var(--danger); }
+#blank-blue-list a { background: #1a2a3a; border: 1px solid #00b3ff; color: #8fd8ff; }
+#missing-list a:hover, #blank-blue-list a:hover { filter: brightness(1.3); }
+#missing-status { color: var(--muted); font-size: 12px; min-height: 1.4em; }
+
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  z-index: 100;
+}
+.modal {
+  width: min(560px, 100%);
+  max-height: min(80vh, 640px);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+}
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+}
+.modal-header h2 { margin: 0; font-size: 1rem; font-weight: 600; }
+.icon-btn { padding: 2px 10px; font-size: 18px; line-height: 1; background: transparent; border-color: transparent; }
+.icon-btn:hover:not(:disabled) { border-color: var(--border); }
+.modal-body { flex: 1; min-height: 80px; overflow-y: auto; padding: 8px 16px; }
+#github-modal-status { color: var(--danger); font-size: 13px; margin-bottom: 6px; }
+#github-modal-status:empty { display: none; }
+#github-font-list li:last-child { border-bottom: none; }
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 16px;
+  border-top: 1px solid var(--border);
+}
+.modal-message { color: var(--muted); padding: 6px 0; }
+
+@media (max-width: 640px) {
+  .layout { grid-template-columns: 1fr; }
+}
 </style>
 </head>
 <body>
 <main>
+  <a class="back" href="../index.html">&larr; Back to tools</a>
+  <header>
+    <h1>Cosmic Reach Font Texture Tester</h1>
+    <p class="sub">Render text with Cosmic Reach font textures.</p>
+  </header>
+
+  <div class="layout">
   <section>
     <button id="load">Load fonts</button>
     <button id="browse-github">Browse all Cosmic Reach font textures</button>
     <input id="files" type="file" accept="image/png" multiple hidden>
     <ul id="loaded"></ul>
-    <div id="status"></div>
+    <div id="status" role="status"></div>
   </section>
 
   <section>
@@ -146,34 +199,35 @@
     <div class="row">
       <label>Scale <input id="scale" type="number" min="1" max="16" value="4"></label>
       <label>Color <input id="color" type="color" value="#ffffff"></label>
-      <button id="save">Save PNG</button>
+      <button id="save" disabled>Save PNG</button>
     </div>
     <div id="view"><canvas id="out" width="1" height="1"></canvas></div>
-    <div id="info"></div>
+    <div id="info" role="status"></div>
 
     <div id="missing-section" style="display:none">
-      <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
-        <span style="color:#9aa1b2; font-size:13px;">Missing Unicode characters:</span>
-        <button id="load-missing-fonts" style="padding:3px 8px; font-size:12px;">Auto-load missing fonts</button>
+      <div class="list-head">
+        <span class="label">Missing Unicode characters:</span>
+        <button id="load-missing-fonts" class="small-btn">Auto-load missing fonts</button>
       </div>
       <div id="missing-list"></div>
       <div id="missing-status"></div>
     </div>
 
     <div id="blank-blue-section" style="display:none">
-      <div style="margin-bottom:6px; color:#9aa1b2; font-size:13px;">
+      <div class="label list-head">
         Characters using the blank blue glyph:
       </div>
       <div id="blank-blue-list"></div>
     </div>
   </section>
+  </div>
 </main>
 
 <div id="github-modal" class="modal-backdrop" hidden>
   <div class="modal" role="dialog" aria-modal="true" aria-labelledby="github-modal-title">
     <div class="modal-header">
       <h2 id="github-modal-title">Cosmic Reach font textures</h2>
-      <button id="github-modal-close" class="icon-btn" aria-label="Close">×</button>
+      <button id="github-modal-close" class="icon-btn" aria-label="Close">&times;</button>
     </div>
     <div class="modal-body">
       <div id="github-modal-status"></div>
@@ -242,6 +296,12 @@ function isTemplateBlueExact(r, g, b) {
   return false;
 }
 
+// "font-0400" or "font-1F400" in the file name gives the first code point of the sheet.
+function fontStart(fileName) {
+  const m = /font-([0-9a-f]{4,6})(?![0-9a-z])/i.exec(fileName);
+  return m ? parseInt(m[1], 16) : -1;
+}
+
 function unicodeUrl(cp) {
   const hex = cp.toString(16).toUpperCase().padStart(4, "0");
   return "https://www.compart.com/en/unicode/U+" + hex;
@@ -293,6 +353,11 @@ function measureBlankBlue(font) {
 }
 
 async function loadFontFromBitmap(bmp, fileName) {
+  const start = fontStart(fileName);
+  if (start < 0) {
+    bmp.close();
+    throw new Error(fileName + " needs a start code in its name, like font-0400.");
+  }
   if (bmp.width !== 256 || bmp.height !== 256) {
     bmp.close();
     throw new Error(fileName + " is not 256 x 256.");
@@ -303,9 +368,6 @@ async function loadFontFromBitmap(bmp, fileName) {
   const ctx = canvas.getContext("2d");
   ctx.drawImage(bmp, 0, 0);
   bmp.close();
-
-  const match = /font-([0-9a-f]+)/i.exec(fileName);
-  const start = match ? parseInt(match[1], 16) : 0;
 
   const font = {
     name: fileName,
@@ -416,9 +478,10 @@ function layout(text, draw, r, g, b) {
       continue;
     }
 
-    let cell = cp & 255;
+    let cell = cp & 255, real = true;
 
     if (!font) {
+      real = false;
       if (!missingSet.has(cp)) {
         missingSet.add(cp);
         missingChars.push({ cp, char: String.fromCodePoint(cp) });
@@ -439,7 +502,7 @@ function layout(text, draw, r, g, b) {
     if (draw) {
       blit(font, cell, x, y, r, g, b);
 
-      if (font.blankBlue && font.blankBlue[cell]) {
+      if (real && font.blankBlue && font.blankBlue[cell]) {
         if (!blankBlueSet.has(cp)) {
           blankBlueSet.add(cp);
           blankBlueChars.push({ cp, char: String.fromCodePoint(cp) });
@@ -523,7 +586,7 @@ function updateBlankBlueDisplay() {
     a.href = unicodeUrl(cp);
     a.target = "_blank";
     a.rel = "noopener";
-    a.textContent = `${char} (U+${hex}) — blank blue glyph`;
+    a.textContent = `${char} (U+${hex}) - blank blue glyph`;
     a.title = `Open U+${hex} in the Unicode viewer`;
     listEl.append(a, " ");
   });
@@ -534,6 +597,7 @@ function render() {
 
   if (fonts.size === 0) {
     out.width = out.height = 1;
+    $("save").disabled = true;
     $("info").textContent = text ? "No fonts loaded." : "";
     missingChars = computeMissingFromText(text);
     blankBlueChars = [];
@@ -547,8 +611,12 @@ function render() {
 
   layout(text, false);
 
-  if (width * scale > 16384 || height * scale > 16384) {
+  if (width * scale > 16384 || height * scale > 16384 || width * scale * height * scale > 64e6) {
+    out.width = out.height = 1;
+    $("save").disabled = true;
     $("info").textContent = "Image too large. Decrease the scale or the text.";
+    updateMissingDisplay();
+    updateBlankBlueDisplay();
     return;
   }
 
@@ -568,11 +636,12 @@ function render() {
   out.height = height * scale;
   outCtx.imageSmoothingEnabled = false;
   outCtx.drawImage(work, 0, 0, out.width, out.height);
+  $("save").disabled = text.trim() === "";
 
   const parts = [];
   if (missingChars.length) parts.push(`No font: ${missingChars.length}`);
   if (blankBlueChars.length) parts.push(`Blank blue glyphs: ${blankBlueChars.length}`);
-  $("info").textContent = parts.join(" · ");
+  $("info").textContent = parts.join(" | ");
 
   updateMissingDisplay();
   updateBlankBlueDisplay();
@@ -591,7 +660,7 @@ function listFonts() {
   const list = $("loaded");
   list.textContent = "";
 
-  for (const [block, font] of fonts) {
+  for (const [block, font] of [...fonts].sort((a, b) => a[0] - b[0])) {
     const hex = block.toString(16).toUpperCase().padStart(2, "0");
     const item = document.createElement("li");
     const label = document.createElement("div");
@@ -622,9 +691,12 @@ const githubLoadAllBtn = $("github-load-all");
 
 let githubFiles = null;
 let fileButtons = [];
+let lastFocus = null;
 
 function openGithubModal() {
+  lastFocus = document.activeElement;
   githubModal.hidden = false;
+  $("github-modal-close").focus();
   modalStatus.textContent = "";
   if (githubFiles) renderGithubList(githubFiles);
   else fetchGitHubFonts();
@@ -632,6 +704,7 @@ function openGithubModal() {
 
 function closeGithubModal() {
   githubModal.hidden = true;
+  if (lastFocus && lastFocus.focus) lastFocus.focus();
 }
 
 function setGithubMessage(text, color) {
@@ -660,7 +733,7 @@ async function ensureGithubFontFiles() {
   }
 
   const files = items
-    .filter(item => item.type === "file" && /\.png$/i.test(item.name) && /font-[0-9a-f]+/i.test(item.name))
+    .filter(item => item.type === "file" && /\.png$/i.test(item.name) && fontStart(item.name) >= 0)
     .sort((a, b) => a.name.localeCompare(b.name));
 
   if (files.length === 0) {
@@ -673,13 +746,13 @@ async function ensureGithubFontFiles() {
 
 async function fetchGitHubFonts() {
   modalStatus.textContent = "";
-  setGithubMessage("Fetching font list from GitHub…");
+  setGithubMessage("Fetching font list from GitHub...");
 
   try {
     const files = await ensureGithubFontFiles();
     renderGithubList(files);
   } catch (err) {
-    setGithubMessage("Could not fetch font list from GitHub: " + err.message, "#ff9c8f");
+    setGithubMessage("Could not fetch font list from GitHub: " + err.message, "var(--danger)");
   }
 }
 
@@ -700,7 +773,7 @@ function renderGithubList(files) {
     const btn = document.createElement("button");
 
     if (isFontLoaded(file.name)) {
-      btn.textContent = "Loaded ✓";
+      btn.textContent = "Loaded";
       btn.disabled = true;
     } else {
       btn.textContent = "Load";
@@ -724,14 +797,14 @@ async function loadGithubFile(file, btn) {
   if (btn.disabled) return false;
 
   btn.disabled = true;
-  btn.textContent = "Loading…";
+  btn.textContent = "Loading...";
   modalStatus.textContent = "";
 
   try {
     await loadGithubFontFile(file);
     listFonts();
     render();
-    btn.textContent = "Loaded ✓";
+    btn.textContent = "Loaded";
     updateGithubLoadAllBtn();
     return true;
   } catch (err) {
@@ -745,7 +818,7 @@ async function loadGithubFile(file, btn) {
 function updateGithubLoadAllBtn() {
   const pending = fileButtons.filter(b => !b.btn.disabled).length;
   githubLoadAllBtn.disabled = pending === 0;
-  githubLoadAllBtn.textContent = pending === 0 ? "All loaded ✓" : `Load all (${pending})`;
+  githubLoadAllBtn.textContent = pending === 0 ? "All loaded" : `Load all (${pending})`;
 }
 
 async function loadAllGithubFonts() {
@@ -760,13 +833,10 @@ async function loadAllGithubFonts() {
     else failed++;
   }
 
-  githubLoadAllBtn.textContent = failed
-    ? `Loaded ${loaded}, failed ${failed}`
-    : "All loaded ✓";
-  githubLoadAllBtn.disabled = true;
+  updateGithubLoadAllBtn();
 
   if (failed) {
-    modalStatus.textContent = `${failed} font(s) failed to load. See the console for details.`;
+    modalStatus.textContent = `${failed} font(s) failed to load. Use Load all to try again.`;
   }
 }
 
@@ -780,16 +850,16 @@ async function loadMissingFonts() {
   }
 
   btn.disabled = true;
-  status.textContent = "Fetching font list…";
+  status.textContent = "Fetching font list...";
 
   try {
     const files = await ensureGithubFontFiles();
 
     const blockMap = new Map();
     for (const file of files) {
-      const match = /font-([0-9a-f]+)/i.exec(file.name);
-      if (!match) continue;
-      const block = parseInt(match[1], 16) >> 8;
+      const start = fontStart(file.name);
+      if (start < 0) continue;
+      const block = start >> 8;
       if (!blockMap.has(block)) blockMap.set(block, file);
     }
 
@@ -803,7 +873,7 @@ async function loadMissingFonts() {
       const file = blockMap.get(block);
       if (!file) { unavailable++; continue; }
 
-      status.textContent = `Loading ${file.name} (${i + 1}/${missingBlocks.length})…`;
+      status.textContent = `Loading ${file.name} (${i + 1}/${missingBlocks.length})...`;
 
       try {
         await loadGithubFontFile(file);
@@ -862,6 +932,17 @@ githubModal.addEventListener("click", e => {
 
 document.addEventListener("keydown", e => {
   if (e.key === "Escape" && !githubModal.hidden) closeGithubModal();
+});
+
+// Keep Tab inside the open dialog.
+githubModal.addEventListener("keydown", e => {
+  if (e.key !== "Tab") return;
+  const items = [...githubModal.querySelectorAll("button:not(:disabled)")];
+  if (!items.length) return;
+  const first = items[0], last = items[items.length - 1];
+  if (!githubModal.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+  else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 });
 
 $("load").addEventListener("click", () => $("files").click());

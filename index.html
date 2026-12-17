@@ -107,15 +107,6 @@
     margin-top: 28px;
     color: var(--muted);
     font-size: 0.9rem;
-    line-height: 1.5;
-  }
-
-  .status code {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 5px;
-    padding: 1px 6px;
-    font-size: 0.82em;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -138,37 +129,22 @@
 
 <script>
   /* ====================================================================
-     GitHub Pages notes
-     --------------------------------------------------------------------
-     • GH Pages does NOT serve directory listings, so `fetch('tools/')`
-       is dead weight here — it's been removed.
-     • Two sources are supported, in this order:
-         1. tools/tools.json  (optional, fetched at runtime)
-         2. The TOOLS array below (hardcoded fallback)
-     • Paths are relative, so this works both at a user site
-       (user.github.io) and a project site (user.github.io/repo/).
-     • GH Pages is CASE-SENSITIVE: the slug must match the folder name
-       exactly (e.g. "Converter" ≠ "converter").
+     Sources, tried in order (first one that yields results wins):
+       1. tools/tools.json           — optional manifest with descriptions
+       2. GitHub Contents API        — auto-detected on *.github.io
+       3. Hardcoded TOOLS array      — last-resort fallback
      ==================================================================== */
 
   const MANIFEST = 'tools/tools.json';
 
-  /* --------------------------------------------------------------------
-     Edit this list (or tools/tools.json) to register tools.
-
-     Accepted shapes:
-       'converter'                       -> tools/converter/
-       'single-file.html'                -> tools/single-file.html
-       { slug: 'converter',
-         title: 'Converter',
-         description: 'Convert stuff' }   -> tools/converter/
-       { slug: 'thing', path: 'tools/thing/index.html' }  -> explicit path
-
-     A folder-based tool needs tools/<slug>/index.html to exist.
-     -------------------------------------------------------------------- */
+  /* Optional hand-written list. Supports the same shapes as the manifest:
+       'converter'
+       'single-file.html'
+       { slug: 'converter', title: 'Converter', description: '…' }
+       { slug: 'thing', path: 'tools/thing/index.html' }
+  */
   const TOOLS = [
-    // 'converter',
-    // { slug: 'img-resize', title: 'Image Resize', description: 'Resize images' },
+    // 'example-tool',
   ];
 
   const grid   = document.getElementById('grid');
@@ -177,30 +153,27 @@
 
   let allTools = [];
   let query = '';
-  let configured = false;   // true once we found at least one source
 
   /* ----------------------------- helpers ----------------------------- */
 
   function prettyName(slug) {
     return String(slug)
-      .replace(/\.[a-z0-9]+$/i, '')      // drop a .html extension for display
+      .replace(/\.[a-z0-9]+$/i, '')
       .replace(/[-_]+/g, ' ')
       .replace(/\s+/g, ' ')
       .replace(/\b\w/g, c => c.toUpperCase())
       .trim();
   }
 
-  // decodeURIComponent throws on malformed input (e.g. "100%/") — never let it bubble.
   function safeDecode(s) {
     try { return decodeURIComponent(s); } catch { return s; }
   }
 
-  // Encode each path segment without touching the slashes.
   function encodePath(p) {
     return String(p).split('/').map(encodeURIComponent).join('/');
   }
 
-  // Allow only relative paths and http(s). Blocks javascript:, data:, etc.
+  // Allow only relative paths and http(s); block javascript:, data:, etc.
   function safeHref(path) {
     const p = String(path).trim();
     if (!p) return null;
@@ -246,8 +219,6 @@
 
       if (!name) name = prettyName(slug) || explicitPath || 'Untitled';
 
-      // Default path: a bare *.html slug is a single file, everything else
-      // is treated as a folder with an index.html.
       const isFile = /\.html?$/i.test(slug);
       const fallbackPath = isFile
         ? `tools/${encodePath(slug)}`
@@ -264,13 +235,12 @@
     );
   }
 
-  /* ----------------------------- sources ----------------------------- */
+  /* --------------------------- source: manifest ----------------------- */
 
   async function fromManifest() {
     try {
       const res = await fetch(MANIFEST, { cache: 'no-store' });
       if (!res.ok) return null;
-
       const data = await res.json();
       return Array.isArray(data) ? normalize(data) : null;
     } catch {
@@ -278,23 +248,67 @@
     }
   }
 
-  /* ----------------------------- render ------------------------------ */
+  /* --------------------------- source: GitHub API --------------------- */
+  // GitHub Pages doesn't serve directory listings, but on *.github.io we can
+  // ask the GitHub Contents API for the tools/ directory contents.
+  // We try a few (owner, repo, path) interpretations and use the first hit.
 
-  function emptyMessage() {
-    if (query) return 'No tools match your filter.';
-    if (!configured) {
-      return 'No tools configured yet. Add entries to '
-           + '<code>tools/tools.json</code> or edit the <code>TOOLS</code> '
-           + 'array in this page.';
+  async function fromGitHub() {
+    const m = location.hostname.match(/^([^.]+)\.github\.io$/i);
+    if (!m) return null;
+
+    const owner = m[1];
+    const segs  = location.pathname.split('/').filter(Boolean);
+    const first = segs[0];
+
+    const candidates = [
+      // User site: owner.github.io repo, tools/ subfolder
+      { owner, repo: `${owner}.github.io`, path: 'tools' },
+    ];
+
+    if (first && first.toLowerCase() !== 'tools') {
+      // Project site: <first> repo, tools/ subfolder
+      candidates.push({ owner, repo: first, path: 'tools' });
+      // Project site: <first> repo, tools at repo root
+      candidates.push({ owner, repo: first, path: '' });
+    } else if (first && first.toLowerCase() === 'tools') {
+      // Project site whose repo is literally named "tools"
+      candidates.push({ owner, repo: 'tools', path: '' });
     }
-    return 'No tools found.';
+
+    for (const { owner, repo, path } of candidates) {
+      const url = `https://api.github.com/repos/${owner}/${repo}/contents/${encodePath(path)}`;
+      try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (!Array.isArray(data)) continue;
+
+        const items = data
+          .filter(e => e && typeof e.name === 'string' && !e.name.startsWith('.'))
+          .filter(e => e.type === 'dir' || /\.html?$/i.test(e.name))
+          .map(e => {
+            const prefix = path ? `${encodePath(path)}/` : '';
+            const suffix = e.type === 'dir' ? '/' : '';
+            return { slug: e.name, path: `${prefix}${encodePath(e.name)}${suffix}` };
+          });
+
+        if (items.length) return normalize(items);
+      } catch {
+        continue;
+      }
+    }
+
+    return null;
   }
+
+  /* ----------------------------- render ------------------------------ */
 
   function render(tools) {
     grid.replaceChildren();
 
     if (!tools.length) {
-      status.innerHTML = emptyMessage();   // only our own markup — no user input
+      status.textContent = query ? 'No tools match your filter.' : 'No tools found.';
       status.hidden = false;
       return;
     }
@@ -345,15 +359,11 @@
   /* ------------------------------ init ------------------------------- */
 
   (async function init() {
-    const fromJson = await fromManifest();
+    let list = await fromManifest();
+    if (list === null) list = await fromGitHub();
+    if (list === null) list = normalize(TOOLS);
 
-    if (fromJson) {
-      allTools = fromJson;
-      configured = true;
-    } else {
-      allTools = normalize(TOOLS);
-      configured = allTools.length > 0;
-    }
+    allTools = list;
 
     applyFilter();
     search.hidden = allTools.length <= 1;

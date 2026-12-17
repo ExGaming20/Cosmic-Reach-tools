@@ -17,6 +17,7 @@
 
   * { box-sizing: border-box; }
 
+  /* The `hidden` attribute must win over `display: flex` etc. */
   [hidden] { display: none !important; }
 
   body {
@@ -106,6 +107,15 @@
     margin-top: 28px;
     color: var(--muted);
     font-size: 0.9rem;
+    line-height: 1.5;
+  }
+
+  .status code {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 6px;
+    font-size: 0.82em;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -127,18 +137,38 @@
 </main>
 
 <script>
-  /* ------------------------------------------------------------------
-     1) Optional manifest: tools/tools.json
-        [ "converter", { "name": "img-resize", "description": "Resize images" } ]
-        If it doesn't exist, we fall back to directory listing / hardcoded list.
-     ------------------------------------------------------------------ */
+  /* ====================================================================
+     GitHub Pages notes
+     --------------------------------------------------------------------
+     • GH Pages does NOT serve directory listings, so `fetch('tools/')`
+       is dead weight here — it's been removed.
+     • Two sources are supported, in this order:
+         1. tools/tools.json  (optional, fetched at runtime)
+         2. The TOOLS array below (hardcoded fallback)
+     • Paths are relative, so this works both at a user site
+       (user.github.io) and a project site (user.github.io/repo/).
+     • GH Pages is CASE-SENSITIVE: the slug must match the folder name
+       exactly (e.g. "Converter" ≠ "converter").
+     ==================================================================== */
+
   const MANIFEST = 'tools/tools.json';
 
-  /* ------------------------------------------------------------------
-     2) Hardcoded fallback — handy for GitHub Pages (no directory listing)
-     ------------------------------------------------------------------ */
-  const FALLBACK = [
-    // 'example-tool',
+  /* --------------------------------------------------------------------
+     Edit this list (or tools/tools.json) to register tools.
+
+     Accepted shapes:
+       'converter'                       -> tools/converter/
+       'single-file.html'                -> tools/single-file.html
+       { slug: 'converter',
+         title: 'Converter',
+         description: 'Convert stuff' }   -> tools/converter/
+       { slug: 'thing', path: 'tools/thing/index.html' }  -> explicit path
+
+     A folder-based tool needs tools/<slug>/index.html to exist.
+     -------------------------------------------------------------------- */
+  const TOOLS = [
+    // 'converter',
+    // { slug: 'img-resize', title: 'Image Resize', description: 'Resize images' },
   ];
 
   const grid   = document.getElementById('grid');
@@ -147,11 +177,13 @@
 
   let allTools = [];
   let query = '';
+  let configured = false;   // true once we found at least one source
 
   /* ----------------------------- helpers ----------------------------- */
 
   function prettyName(slug) {
     return String(slug)
+      .replace(/\.[a-z0-9]+$/i, '')      // drop a .html extension for display
       .replace(/[-_]+/g, ' ')
       .replace(/\s+/g, ' ')
       .replace(/\b\w/g, c => c.toUpperCase())
@@ -168,7 +200,7 @@
     return String(p).split('/').map(encodeURIComponent).join('/');
   }
 
-  // Reject javascript:, data:, vbscript: … — allow only relative paths and http(s).
+  // Allow only relative paths and http(s). Blocks javascript:, data:, etc.
   function safeHref(path) {
     const p = String(path).trim();
     if (!p) return null;
@@ -203,9 +235,7 @@
         continue;
       }
 
-      // Strip stray slashes so "tools//foo//" never happens.
       slug = String(slug).trim().replace(/^\/+|\/+$/g, '');
-
       if (!slug && !explicitPath.trim()) continue;
 
       const key = slug.toLowerCase();
@@ -216,8 +246,14 @@
 
       if (!name) name = prettyName(slug) || explicitPath || 'Untitled';
 
-      const rawPath = explicitPath.trim() || `tools/${encodePath(slug)}/`;
-      const href = safeHref(rawPath);
+      // Default path: a bare *.html slug is a single file, everything else
+      // is treated as a folder with an index.html.
+      const isFile = /\.html?$/i.test(slug);
+      const fallbackPath = isFile
+        ? `tools/${encodePath(slug)}`
+        : `tools/${encodePath(slug)}/`;
+
+      const href = safeHref(explicitPath.trim() || fallbackPath);
       if (!href) continue;
 
       out.push({ slug, name, description, path: href });
@@ -242,52 +278,23 @@
     }
   }
 
-  async function fromDirectoryListing() {
-    try {
-      const res = await fetch('tools/', { cache: 'no-store' });
-      if (!res.ok) return null;
-
-      const type = res.headers.get('content-type') || '';
-      if (type && !/\bhtml\b/i.test(type)) return null;
-
-      const html = await res.text();
-      const doc = new DOMParser().parseFromString(html, 'text/html');
-
-      // Guard: some hosts (SPA fallbacks, GitHub Pages) return this app's own
-      // index.html with a 200 for any path. If we see our own #grid, bail out.
-      if (doc.getElementById('grid')) return null;
-
-      const links = [...doc.querySelectorAll('a[href]')]
-        .map(a => a.getAttribute('href') || '')
-        .filter(h =>
-          h &&
-          h.endsWith('/') &&
-          h !== './' &&
-          !h.startsWith('..') &&
-          !h.startsWith('/') &&
-          !h.includes('?') &&
-          !h.includes('#') &&
-          !/^[a-z][a-z0-9+.-]*:/i.test(h)
-        )
-        .map(h => safeDecode(h.replace(/\/+$/, '')))
-        .filter(Boolean);
-
-      const list = normalize(links);
-      return list.length ? list : null;
-    } catch {
-      return null;
-    }
-  }
-
   /* ----------------------------- render ------------------------------ */
+
+  function emptyMessage() {
+    if (query) return 'No tools match your filter.';
+    if (!configured) {
+      return 'No tools configured yet. Add entries to '
+           + '<code>tools/tools.json</code> or edit the <code>TOOLS</code> '
+           + 'array in this page.';
+    }
+    return 'No tools found.';
+  }
 
   function render(tools) {
     grid.replaceChildren();
 
     if (!tools.length) {
-      status.textContent = query
-        ? 'No tools match your filter.'
-        : 'No tools found.';
+      status.innerHTML = emptyMessage();   // only our own markup — no user input
       status.hidden = false;
       return;
     }
@@ -338,9 +345,15 @@
   /* ------------------------------ init ------------------------------- */
 
   (async function init() {
-    allTools = (await fromManifest())
-           ?? (await fromDirectoryListing())
-           ?? normalize(FALLBACK);
+    const fromJson = await fromManifest();
+
+    if (fromJson) {
+      allTools = fromJson;
+      configured = true;
+    } else {
+      allTools = normalize(TOOLS);
+      configured = allTools.length > 0;
+    }
 
     applyFilter();
     search.hidden = allTools.length <= 1;

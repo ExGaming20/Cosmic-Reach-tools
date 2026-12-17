@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tools</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-hover: #1f2430;
+    --border: #2a2f3a;
+    --text: #e6e8ee;
+    --muted: #8b93a7;
+    --accent: #4f8cff;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 48px 20px;
+  }
+
+  main { width: 100%; max-width: 1000px; }
+
+  header { margin-bottom: 28px; }
+
+  h1 {
+    margin: 0 0 6px;
+    font-size: 1.9rem;
+    letter-spacing: -0.02em;
+  }
+
+  .sub {
+    margin: 0 0 18px;
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+
+  #search {
+    width: 100%;
+    max-width: 320px;
+    padding: 10px 14px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    font-size: 0.95rem;
+    outline: none;
+    transition: border-color 0.15s;
+  }
+  #search:focus { border-color: var(--accent); }
+  #search::placeholder { color: var(--muted); }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 14px;
+  }
+
+  .tool {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 18px 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    color: var(--text);
+    text-decoration: none;
+    transition: background 0.15s, border-color 0.15s, transform 0.15s;
+  }
+
+  .tool:hover,
+  .tool:focus-visible {
+    background: var(--panel-hover);
+    border-color: var(--accent);
+    transform: translateY(-2px);
+    outline: none;
+  }
+
+  .tool .name {
+    font-weight: 600;
+    font-size: 1rem;
+  }
+
+  .tool .desc {
+    font-size: 0.82rem;
+    color: var(--muted);
+  }
+
+  .status {
+    margin-top: 28px;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Tools</h1>
+    <p class="sub">Pick a tool to open.</p>
+    <input id="search" type="search" placeholder="Filter tools…" hidden>
+  </header>
+
+  <div id="grid" class="grid"></div>
+  <p id="status" class="status">Loading…</p>
+</main>
+
+<script>
+  /* ------------------------------------------------------------------
+     1) Optional manifest: tools/tools.json
+        [ "converter", { "name": "img-resize", "description": "Resize images" } ]
+        If it doesn't exist, we fall back to directory listing / hardcoded list.
+     ------------------------------------------------------------------ */
+  const MANIFEST = 'tools/tools.json';
+
+  /* ------------------------------------------------------------------
+     2) Hardcoded fallback — handy for GitHub Pages (no directory listing)
+     ------------------------------------------------------------------ */
+  const FALLBACK = [
+    // 'example-tool',
+  ];
+
+  const grid   = document.getElementById('grid');
+  const status = document.getElementById('status');
+  const search = document.getElementById('search');
+
+  let allTools = [];
+
+  function prettyName(slug) {
+    return slug
+      .replace(/[-_]+/g, ' ')
+      .replace(/\b\w/g, c => c.toUpperCase())
+      .trim();
+  }
+
+  function normalize(list) {
+    const seen = new Set();
+    const out = [];
+
+    for (const item of list) {
+      let slug, description = '', name;
+
+      if (typeof item === 'string') {
+        slug = item;
+        name = prettyName(item);
+      } else if (item && typeof item === 'object') {
+        slug = item.slug || item.name || '';
+        name = item.title || prettyName(slug);
+        description = item.description || '';
+      } else {
+        continue;
+      }
+
+      if (!slug || seen.has(slug)) continue;
+      seen.add(slug);
+
+      const path = (item && item.path)
+        ? item.path
+        : `tools/${slug}/`;
+
+      out.push({ slug, name, description, path });
+    }
+
+    return out.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async function fromManifest() {
+    try {
+      const res = await fetch(MANIFEST, { cache: 'no-store' });
+      if (!res.ok) return null;
+      const data = await res.json();
+      return Array.isArray(data) ? normalize(data) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function fromDirectoryListing() {
+    try {
+      const res = await fetch('tools/', { cache: 'no-store' });
+      if (!res.ok) return null;
+      const html = await res.text();
+      const doc = new DOMParser().parseFromString(html, 'text/html');
+
+      const links = [...doc.querySelectorAll('a[href]')]
+        .map(a => a.getAttribute('href'))
+        .filter(h =>
+          h &&
+          h.endsWith('/') &&
+          !h.startsWith('..') &&
+          !h.startsWith('/') &&
+          !h.startsWith('http') &&
+          h !== './'
+        )
+        .map(h => decodeURIComponent(h.replace(/\/$/, '')));
+
+      const list = normalize(links);
+      return list.length ? list : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function render(tools) {
+    grid.innerHTML = '';
+
+    if (!tools.length) {
+      status.textContent = 'No tools found.';
+      status.hidden = false;
+      return;
+    }
+
+    const frag = document.createDocumentFragment();
+
+    for (const tool of tools) {
+      const a = document.createElement('a');
+      a.className = 'tool';
+      a.href = tool.path;
+
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = tool.name;
+      a.appendChild(name);
+
+      if (tool.description) {
+        const desc = document.createElement('span');
+        desc.className = 'desc';
+        desc.textContent = tool.description;
+        a.appendChild(desc);
+      }
+
+      frag.appendChild(a);
+    }
+
+    grid.appendChild(frag);
+    status.hidden = true;
+  }
+
+  search.addEventListener('input', () => {
+    const q = search.value.trim().toLowerCase();
+    if (!q) return render(allTools);
+
+    const filtered = allTools.filter(t =>
+      t.name.toLowerCase().includes(q) ||
+      t.slug.toLowerCase().includes(q) ||
+      t.description.toLowerCase().includes(q)
+    );
+    render(filtered);
+  });
+
+  (async function init() {
+    allTools = (await fromManifest())
+           || (await fromDirectoryListing())
+           || normalize(FALLBACK);
+
+    render(allTools);
+
+    if (allTools.length > 1) {
+      search.hidden = false;
+    }
+  })();
+</script>
+</body>
+</html>
